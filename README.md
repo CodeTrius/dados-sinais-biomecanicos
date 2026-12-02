@@ -21,4 +21,6 @@ plt.show()
 
 ## Aquisição
 
+Para executar o gravador, instale as dependências com `python -m pip install "paho-mqtt>=2,<3" filelock`. O gravador acrescenta cada amostra a `dados_biomecanica.csv` e mantém o cabeçalho ao reiniciar.
+
 [recebedor.py](recebedor.py) acompanha mensagens MQTT. [recebedor2.py](recebedor2.py) grava a coleta em CSV e [dashboard_vivo.py](dashboard_vivo.py) mostra o sinal recebido ao vivo. Configure o broker e o tópico da sua bancada antes da aquisição. Para processar uma coleta própria, [analise_grafica.py](analise_grafica.py) lê o CSV com a coluna timestamp. Os dados públicos em [amostras](amostras/) usam tempo_s.
