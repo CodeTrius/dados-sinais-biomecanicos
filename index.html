@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Análise de Sinais Biomecânicos · CodeTrius</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #00ff99;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-family: ui-monospace, monospace;
+      color: var(--accent);
+    }
+    .nav { display: flex; gap: 14px; font-size: 0.9rem; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+    .controls {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    label.field { display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; color: var(--muted); }
+    select, input[type="range"] {
+      background: #0d1117;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.9rem;
+    }
+    .btn {
+      background: rgba(0, 255, 153, 0.14);
+      border: 1px solid rgba(0, 255, 153, 0.45);
+      color: var(--accent);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-block;
+      text-align: center;
+    }
+    .checks { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 0.88rem; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .kpi span { display: block; color: var(--muted); font-size: 0.8rem; }
+    .kpi strong { font-family: ui-monospace, monospace; font-size: 1.25rem; color: var(--accent); }
+    .charts { display: grid; grid-template-columns: 1fr; gap: 18px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+      font-family: ui-monospace, monospace;
+    }
+    .chart-box { position: relative; height: 280px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Sinais Biomecânicos · Aceleração, Ângulos e FFT</h1>
+    <div class="nav">
+      <a href="https://codetrius.github.io/PortfolioPage/projeto.html?area=dados">Portfólio</a>
+      <a href="https://github.com/CodeTrius/dados-sinais-biomecanicos" target="_blank" rel="noopener">Repositório ↗</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="controls">
+      <label class="field">
+        Amostra pública
+        <select id="sample-select">
+          <option value="./amostras/1dados_biomecanica-relativo.csv">Amostra 1 (1dados_biomecanica)</option>
+          <option value="./amostras/2esp_dados_biomecanica_obtencaodados-relativo.csv">Amostra 2 (2esp_obtencaodados)</option>
+        </select>
+      </label>
+
+      <label class="field">
+        Sensor (sensor_id)
+        <select id="sensor-select"></select>
+      </label>
+
+      <label class="field">
+        <span>Suavização média móvel: <strong id="win-val">5</strong></span>
+        <input id="win-slider" type="range" min="1" max="25" value="5">
+      </label>
+
+      <label class="field">
+        Eixo para FFT
+        <select id="fft-axis">
+          <option value="ax">ax</option>
+          <option value="ay">ay</option>
+          <option value="az">az</option>
+          <option value="mag">Magnitude |a|</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Início da janela: <strong id="start-val">0%</strong></span>
+        <input id="start-slider" type="range" min="0" max="90" step="5" value="0">
+      </label>
+
+      <label class="field">
+        <span>Fim da janela: <strong id="end-val">100%</strong></span>
+        <input id="end-slider" type="range" min="10" max="100" step="5" value="100">
+      </label>
+
+      <div class="field">
+        <span>Eixos visíveis</span>
+        <div class="checks">
+          <label><input type="checkbox" class="axis-chk" value="ax" checked> ax</label>
+          <label><input type="checkbox" class="axis-chk" value="ay" checked> ay</label>
+          <label><input type="checkbox" class="axis-chk" value="az" checked> az</label>
+          <label><input type="checkbox" class="axis-chk" value="mag"> |a|</label>
+        </div>
+      </div>
+
+      <div class="field">
+        <span>Carregar CSV próprio</span>
+        <label class="btn" for="csv-upload">Selecionar .csv</label>
+        <input id="csv-upload" type="file" accept=".csv,text/csv" hidden>
+      </div>
+    </section>
+
+    <section class="kpis" id="kpis"></section>
+
+    <section class="charts">
+      <div class="card">
+        <h2>Aceleração no tempo (m/s²)</h2>
+        <div class="chart-box"><canvas id="accel-chart"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Ângulos articulares estimados (Pitch frontal &amp; Roll lateral em graus)</h2>
+        <div class="chart-box"><canvas id="angle-chart"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Espectro de frequência (FFT)</h2>
+        <div class="chart-box"><canvas id="fft-chart"></canvas></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let allRows = [];
+    let accelChart = null;
+    let angleChart = null;
+    let fftChart = null;
+
+    const sampleSelect = document.getElementById("sample-select");
+    const sensorSelect = document.getElementById("sensor-select");
+    const winSlider = document.getElementById("win-slider");
+    const winVal = document.getElementById("win-val");
+    const fftAxis = document.getElementById("fft-axis");
+    const startSlider = document.getElementById("start-slider");
+    const endSlider = document.getElementById("end-slider");
+    const startVal = document.getElementById("start-val");
+    const endVal = document.getElementById("end-val");
+    const csvUpload = document.getElementById("csv-upload");
+    const kpisEl = document.getElementById("kpis");
+
+    function parseCsv(text) {
+      const lines = text.trim().split(/\r?\n/);
+      if (lines.length < 2) return [];
+      const delim = lines[0].includes(";") ? ";" : ",";
+      const headers = lines[0].split(delim).map((h) => h.trim().toLowerCase());
+      const tIdx = headers.indexOf("tempo_s") >= 0 ? headers.indexOf("tempo_s") : headers.indexOf("timestamp");
+      const sIdx = headers.indexOf("sensor_id");
+      const axIdx = headers.indexOf("ax");
+      const ayIdx = headers.indexOf("ay");
+      const azIdx = headers.indexOf("az");
+      if (axIdx < 0 || ayIdx < 0 || azIdx < 0) return [];
+
+      const rows = [];
+      for (let i = 1; i < lines.length; i++) {
+        const cols = lines[i].split(delim);
+        if (cols.length < 4) continue;
+        const ax = parseFloat(cols[axIdx]);
+        const ay = parseFloat(cols[ayIdx]);
+        const az = parseFloat(cols[azIdx]);
+        if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(az)) continue;
+        const rawT = tIdx >= 0 ? cols[tIdx].trim() : String(i);
+        const numT = Number(rawT);
+        const t = Number.isFinite(numT) ? numT : i;
+        const sensor = sIdx >= 0 ? cols[sIdx].trim() : "sensor-1";
+        rows.push({ t, sensor, ax, ay, az, mag: Math.hypot(ax, ay, az) });
+      }
+      return rows;
+    }
+
+    function movingAverage(arr, win) {
+      if (win <= 1) return arr.slice();
+      const out = new Array(arr.length);
+      let sum = 0;
+      for (let i = 0; i < arr.length; i++) {
+        sum += arr[i];
+        if (i >= win) sum -= arr[i - win];
+        const count = Math.min(i + 1, win);
+        out[i] = sum / count;
+      }
+      return out;
+    }
+
+    function radix2Fft(signal, fs) {
+      let n = 1;
+      while (n * 2 <= signal.length && n < 2048) n *= 2;
+      if (n < 8) return { freqs: [], amps: [] };
+      const re = new Float64Array(n);
+      const im = new Float64Array(n);
+      let mean = 0;
+      for (let i = 0; i < n; i++) mean += signal[i];
+      mean /= n;
+      for (let i = 0; i < n; i++) re[i] = signal[i] - mean;
+
+      for (let i = 1, j = 0; i < n; i++) {
+        let bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) {
+          [re[i], re[j]] = [re[j], re[i]];
+          [im[i], im[j]] = [im[j], im[i]];
+        }
+      }
+
+      for (let len = 2; len <= n; len <<= 1) {
+        const ang = (-2 * Math.PI) / len;
+        const wlenRe = Math.cos(ang);
+        const wlenIm = Math.sin(ang);
+        for (let i = 0; i < n; i += len) {
+          let wRe = 1;
+          let wIm = 0;
+          for (let j = 0; j < len / 2; j++) {
+            const uRe = re[i + j];
+            const uIm = im[i + j];
+            const vRe = re[i + j + len / 2] * wRe - im[i + j + len / 2] * wIm;
+            const vIm = re[i + j + len / 2] * wIm + im[i + j + len / 2] * wRe;
+            re[i + j] = uRe + vRe;
+            im[i + j] = uIm + vIm;
+            re[i + j + len / 2] = uRe - vRe;
+            im[i + j + len / 2] = uIm - vIm;
+            const nextWRe = wRe * wlenRe - wIm * wlenIm;
+            wIm = wRe * wlenIm + wIm * wlenRe;
+            wRe = nextWRe;
+          }
+        }
+      }
+
+      const half = Math.floor(n / 2);
+      const freqs = [];
+      const amps = [];
+      for (let k = 1; k < half; k++) {
+        freqs.push(((k * fs) / n).toFixed(2));
+        amps.push((2 * Math.hypot(re[k], im[k])) / n);
+      }
+      return { freqs, amps };
+    }
+
+    function updateCharts() {
+      const sensor = sensorSelect.value;
+      const sensorRows = allRows.filter((r) => r.sensor === sensor);
+      if (sensorRows.length < 4) return;
+
+      let sPct = parseInt(startSlider.value, 10);
+      let ePct = parseInt(endSlider.value, 10);
+      if (ePct <= sPct) ePct = Math.min(100, sPct + 10);
+      const i0 = Math.floor((sensorRows.length * sPct) / 100);
+      const i1 = Math.max(i0 + 4, Math.ceil((sensorRows.length * ePct) / 100));
+      const slice = sensorRows.slice(i0, i1);
+
+      const win = parseInt(winSlider.value, 10);
+      const labels = slice.map((r) => r.t.toFixed(2));
+      const axArr = slice.map((r) => r.ax);
+      const ayArr = slice.map((r) => r.ay);
+      const azArr = slice.map((r) => r.az);
+      const magArr = slice.map((r) => r.mag);
+
+      const axS = movingAverage(axArr, win);
+      const ayS = movingAverage(ayArr, win);
+      const azS = movingAverage(azArr, win);
+      const pitch = axS.map((ax, i) => (Math.atan2(ax, Math.hypot(ayS[i], azS[i])) * 180) / Math.PI);
+      const roll = ayS.map((ay, i) => (Math.atan2(ay, Math.hypot(axS[i], azS[i])) * 180) / Math.PI);
+
+      const dur = Math.max(0.001, slice[slice.length - 1].t - slice[0].t);
+      const fs = (slice.length - 1) / dur;
+      const rms = Math.sqrt(magArr.reduce((acc, v) => acc + v * v, 0) / magArr.length);
+      const pitchRange = Math.max(...pitch) - Math.min(...pitch);
+      const rollRange = Math.max(...roll) - Math.min(...roll);
+
+      kpisEl.innerHTML = `
+        <div class="kpi"><span>Amostras na janela</span><strong>${slice.length}</strong></div>
+        <div class="kpi"><span>Duração</span><strong>${dur.toFixed(2)} s</strong></div>
+        <div class="kpi"><span>Taxa média estimada</span><strong>${fs.toFixed(1)} Hz</strong></div>
+        <div class="kpi"><span>RMS |a|</span><strong>${rms.toFixed(2)} m/s²</strong></div>
+        <div class="kpi"><span>Amplitude Pitch / Roll</span><strong>${pitchRange.toFixed(1)}° / ${rollRange.toFixed(1)}°</strong></div>
+      `;
+
+      const checked = new Set(Array.from(document.querySelectorAll(".axis-chk:checked")).map((c) => c.value));
+      const accelDatasets = [];
+      if (checked.has("ax")) accelDatasets.push({ label: "ax", data: axArr, borderColor: "#00ff99", borderWidth: 1.6, pointRadius: 0 });
+      if (checked.has("ay")) accelDatasets.push({ label: "ay", data: ayArr, borderColor: "#38bdf8", borderWidth: 1.6, pointRadius: 0 });
+      if (checked.has("az")) accelDatasets.push({ label: "az", data: azArr, borderColor: "#f59e0b", borderWidth: 1.6, pointRadius: 0 });
+      if (checked.has("mag")) accelDatasets.push({ label: "|a|", data: magArr, borderColor: "#f472b6", borderWidth: 1.6, pointRadius: 0 });
+
+      const baseOpts = {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        plugins: { legend: { labels: { color: "#e6edf3" } } },
+        scales: {
+          x: { ticks: { color: "#8b949e", maxTicksLimit: 10 }, grid: { color: "rgba(48,54,61,0.4)" } },
+          y: { ticks: { color: "#8b949e" }, grid: { color: "rgba(48,54,61,0.4)" } }
+        }
+      };
+
+      if (accelChart) accelChart.destroy();
+      accelChart = new Chart(document.getElementById("accel-chart"), {
+        type: "line",
+        data: { labels, datasets: accelDatasets },
+        options: baseOpts
+      });
+
+      if (angleChart) angleChart.destroy();
+      angleChart = new Chart(document.getElementById("angle-chart"), {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            { label: "Pitch (°)", data: pitch, borderColor: "#a78bfa", borderWidth: 1.8, pointRadius: 0 },
+            { label: "Roll (°)", data: roll, borderColor: "#fb923c", borderWidth: 1.8, pointRadius: 0 }
+          ]
+        },
+        options: baseOpts
+      });
+
+      const axisMap = { ax: axArr, ay: ayArr, az: azArr, mag: magArr };
+      const fft = radix2Fft(axisMap[fftAxis.value] || axArr, fs);
+      if (fftChart) fftChart.destroy();
+      fftChart = new Chart(document.getElementById("fft-chart"), {
+        type: "bar",
+        data: {
+          labels: fft.freqs,
+          datasets: [{ label: `Amplitude FFT (${fftAxis.value})`, data: fft.amps, backgroundColor: "rgba(0, 255, 153, 0.55)" }]
+        },
+        options: baseOpts
+      });
+    }
+
+    function setRows(rows) {
+      allRows = rows;
+      const sensors = Array.from(new Set(rows.map((r) => r.sensor)));
+      sensorSelect.innerHTML = sensors.map((s) => `<option value="${s}">${s}</option>`).join("");
+      updateCharts();
+    }
+
+    async function loadUrl(url) {
+      const resp = await fetch(url);
+      const txt = await resp.text();
+      setRows(parseCsv(txt));
+    }
+
+    sampleSelect.addEventListener("change", () => loadUrl(sampleSelect.value));
+    sensorSelect.addEventListener("change", updateCharts);
+    fftAxis.addEventListener("change", updateCharts);
+    winSlider.addEventListener("input", () => { winVal.textContent = winSlider.value; updateCharts(); });
+    startSlider.addEventListener("input", () => { startVal.textContent = startSlider.value + "%"; updateCharts(); });
+    endSlider.addEventListener("input", () => { endVal.textContent = endSlider.value + "%"; updateCharts(); });
+    document.querySelectorAll(".axis-chk").forEach((c) => c.addEventListener("change", updateCharts));
+    csvUpload.addEventListener("change", async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      setRows(parseCsv(await f.text()));
+    });
+
+    loadUrl(sampleSelect.value);
+  </script>
+</body>
+</html>
