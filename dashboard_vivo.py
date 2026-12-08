@@ -2,6 +2,8 @@ import paho.mqtt.client as mqtt
 import matplotlib.pyplot as plt
 import matplotlib.animation as animation
 import json
+import math
+import threading
 from collections import deque
 
 # Configurações da Rede
@@ -10,9 +12,10 @@ MQTT_TOPIC = "moovelab/kirlian/imu"
 
 # Criamos "filas" para guardar os últimos 50 pontos
 MAX_PONTOS = 50
-dados_x = deque([0]*MAX_PONTOS, maxlen=MAX_PONTOS)
-dados_y = deque([0]*MAX_PONTOS, maxlen=MAX_PONTOS)
-dados_z = deque([0]*MAX_PONTOS, maxlen=MAX_PONTOS)
+dados_x = deque([math.nan]*MAX_PONTOS, maxlen=MAX_PONTOS)
+dados_y = deque([math.nan]*MAX_PONTOS, maxlen=MAX_PONTOS)
+dados_z = deque([math.nan]*MAX_PONTOS, maxlen=MAX_PONTOS)
+amostras_lock = threading.Lock()
 
 # Função para avisar que conectou e ASSINAR O TÓPICO (A correção foi aqui!)
 def on_connect(client, userdata, flags, reason_code, properties):
@@ -28,12 +31,17 @@ def on_message(client, userdata, msg):
         payload = json.loads(msg.payload.decode())
         
         # Filtra apenas um sensor para o gráfico ficar limpo
-        if payload.get("id") == "esp32_01":
-            dados_x.append(payload.get("ax", 0))
-            dados_y.append(payload.get("ay", 0))
-            dados_z.append(payload.get("az", 0))
-    except Exception as e:
-        pass
+        if not isinstance(payload, dict) or payload.get("id") != "esp32_01":
+            return
+        values = [payload.get(key) for key in ("ax", "ay", "az")]
+        if not all(type(v) in (int, float) and math.isfinite(v) for v in values):
+            return
+        with amostras_lock:
+            dados_x.append(values[0])
+            dados_y.append(values[1])
+            dados_z.append(values[2])
+    except (ValueError, UnicodeError, OverflowError):
+        return
 
 # Configuração do Cliente MQTT
 client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
@@ -60,16 +68,19 @@ linha_z, = ax.plot(dados_z, label='Aceleração Z', color='blue', linewidth=2)
 ax.legend(loc='upper right')
 
 def atualizar_grafico(frame):
-    linha_x.set_ydata(dados_x)
-    linha_y.set_ydata(dados_y)
-    linha_z.set_ydata(dados_z)
+    with amostras_lock:
+        x, y, z = list(dados_x), list(dados_y), list(dados_z)
+    linha_x.set_ydata(x)
+    linha_y.set_ydata(y)
+    linha_z.set_ydata(z)
     return linha_x, linha_y, linha_z
 
 ani = animation.FuncAnimation(fig, atualizar_grafico, interval=100, cache_frame_data=False)
 
 print("Iniciando Dashboard Real-Time. Vá no Wokwi e mexa o sensor!")
 plt.tight_layout()
-plt.show()
-
-# Quando você fechar a janela, encerra a rede de forma limpa
-client.loop_stop()
+try:
+    plt.show()
+finally:
+    client.disconnect()
+    client.loop_stop()
